@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>확률과 통계를 활용한 감염병 확산 시뮬레이션</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --panel-bg: #ffffff;
+            --border-color: #dee2e6;
+            --text-color: #212529;
+            --healthy-color: #28a745;
+            --infected-color: #dc3545;
+            --recovered-color: #007bff;
+            --vaccinated-color: #ffc107;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 { margin: 0 0 10px 0; font-size: 1.8rem; color: #333; }
+        p { margin: 0; color: #666; font-size: 0.95rem; }
+
+        .main-container {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* 왼쪽 컨트롤 & 시뮬레이션 영역 */
+        .left-column {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .control-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .control-group.checkbox-group {
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            margin-top: auto;
+            margin-bottom: auto;
+        }
+
+        label {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #495057;
+        }
+
+        input[type="number"], input[type="range"], select {
+            width: 100%;
+            padding: 6px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .btn-container {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 5px;
+        }
+
+        button {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-start { background: #28a745; color: white; }
+        .btn-pause { background: #ffc107; color: #212529; }
+        .btn-reset { background: #6c757d; color: white; }
+        .btn-csv { background: #17a2b8; color: white; }
+        .btn-sim100 { background: #6f42c1; color: white; }
+        button:hover { opacity: 0.9; }
+
+        /* 시뮬레이션 공간 */
+        .simulation-area {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        canvas {
+            background: #fafafa;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        /* 오른쪽 통계 패널 */
+        .stats-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .stats-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 5px;
+            margin: 0;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.95rem;
+        }
+        .stat-val { font-weight: bold; }
+
+        .badge {
+            padding: 2px 8px;
+            border-radius: 12px;
+            color: white;
+            font-size: 0.8rem;
+        }
+        .bg-healthy { background-color: var(--healthy-color); }
+        .bg-infected { background-color: var(--infected-color); }
+        .bg-recovered { background-color: var(--recovered-color); }
+        .bg-vaccinated { background-color: var(--vaccinated-color); color: #212529;}
+
+        /* 하단 그래프 영역 */
+        .graph-area {
+            grid-column: 1 / -1;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* 모달 및 안내 정보 */
+        .click-info {
+            font-size: 0.85rem;
+            color: #666;
+            text-align: center;
+            margin-top: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>확률과 통계를 활용한 감염병 확산 시뮬레이션</h1>
+    <p>조건별 변수를 조절하며 무작위 사건(난수)이 만드는 감염 곡선의 변화와 큰 수의 법칙을 실험해보세요.</p>
+</header>
+
+<div class="main-container">
+    <div class="left-column">
+        <div class="control-panel">
+            <div class="control-group">
+                <label for="totalPop">총 인원 수 (50-500)</label>
+                <input type="number" id="totalPop" min="50" max="500" value="100">
+            </div>
+            <div class="control-group">
+                <label for="initInfected">초기 감염자 수</label>
+                <input type="number" id="initInfected" min="1" value="1">
+            </div>
+            <div class="control-group">
+                <label for="infProb">감염 확률 (<span id="infProbVal">30</span>%)</label>
+                <input type="range" id="infProb" min="0" max="100" value="30">
+            </div>
+            <div class="control-group">
+                <label for="recProb">회복 확률/초 (<span id="recProbVal">15</span>%)</label>
+                <input type="range" id="recProb" min="0" max="100" value="15">
+            </div>
+            <div class="control-group">
+                <label for="moveSpeed">이동 속도</label>
+                <input type="range" id="moveSpeed" min="1" max="5" value="2" step="0.5">
+            </div>
+            <div class="control-group">
+                <label for="infRadius">감염 반경 (px)</label>
+                <input type="range" id="infRadius" min="10" max="60" value="25">
+            </div>
+            <div class="control-group">
+                <label for="vacRate">백신 접종률 (<span id="vacRateVal">0</span>%)</label>
+                <input type="range" id="vacRate" min="0" max="100" value="0">
+            </div>
+            <div class="control-group">
+                <label for="simSpeed">배속 조절</label>
+                <select id="simSpeed">
+                    <option value="1">1배속</option>
+                    <option value="2">2배속</option>
+                    <option value="5">5배속</option>
+                </select>
+            </div>
+            <div class="control-group checkbox-group">
+                <input type="checkbox" id="maskOn">
+                <label for="maskOn">마스크 착용 (확률 절반)</label>
+            </div>
+            <div class="control-group checkbox-group">
+                <input type="checkbox" id="distancingOn">
+                <label for="distancingOn">사회적 거리두기</label>
+            </div>
+            <div class="control-group checkbox-group">
+                <input type="checkbox" id="lossImmunity">
+                <label for="lossImmunity">면역 유실 옵션</label>
+            </div>
+
+            <div class="btn-container">
+                <button class="btn-start" id="btnStart">시작</button>
+                <button class="btn-pause" id="btnPause" disabled>일시정지</button>
+                <button class="btn-reset" id="btnReset">초기화</button>
+                <button class="btn-csv" id="btnCSV">CSV 저장</button>
+                <button class="btn-sim100" id="btnSim100" title="현재 조건으로 백엔드에서 100회 자동 반복 시행하여 통계를 봅니다.">100회 반복실험</button>
+            </div>
+        </div>
+
+        <div class="simulation-area">
+            <div>
+                <canvas id="simCanvas" width="500" height="500"></canvas>
+                <div class="click-info">원을 클릭하면 해당 개체의 상세 이력을 볼 수 있습니다.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="stats-panel">
+        <h3 class="stats-title">실시간 통계 및 분석</h3>
+        <div class="stat-item">
+            <span>진행 시간 / 경과초</span>
+            <span class="stat-val" id="statTime">0.0s</span>
+        </div>
+        <div class="stat-item">
+            <span class="badge bg-healthy">건강한 사람</span>
+            <span class="stat-val" id="statHealthy">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="badge bg-infected">감염된 사람</span>
+            <span class="stat-val" id="statInfected">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="badge bg-recovered">회복된 사람</span>
+            <span class="stat-val" id="statRecovered">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="badge bg-vaccinated">백신 접종자</span>
+            <span class="stat-val" id="statVaccinated">0</span>
+        </div>
+        <hr style="border:0; border-top:1px solid var(--border-color); margin:5px 0;">
+        <div class="stat-item">
+            <span>현재 감염률</span>
+            <span class="stat-val" id="statCurrRate">0%</span>
+        </div>
+        <div class="stat-item">
+            <span>누적 감염률</span>
+            <span class="stat-val" id="statTotalRate">0%</span>
+        </div>
+        
+        <h3 class="stats-title" style="margin-top:10px;">클릭한 대상 정보</h3>
+        <div id="clickDetail" style="font-size:0.85rem; color:#555; line-height: 1.4;">
+            인을 클릭하면 정보가 여기에 표시됩니다.
+        </div>
+
+        <h3 class="stats-title" style="margin-top:10px;">[통계] 100회 대량 실험 결과</h3>
+        <div id="macroStats" style="font-size:0.85rem; color:#555; line-height: 1.4;">
+            반복실험 버튼을 누르면 대수의 법칙 결과를 계산합니다.
+        </div>
+    </div>
+
+    <div class="graph-area">
+        <canvas id="chartCanvas" height="100"></canvas>
+    </div>
+</div>
+
+<script>
+    // --- 글로벌 변수 및 설정 ---
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let persons = [];
+    let isRunning = false;
+    let animationId = null;
+    let simTime = 0; // 초 단위 시간
+    let historyData = []; // 그래프용 데이터 축적
+    let selectedPerson = null;
+
+    // 차트 초기화
+    const chartCtx = document.getElementById('chartCanvas').getContext('2d');
+    let simChart = new Chart(chartCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                { label: '건강함', borderColor: '#28a745', data: [], fill: false, pointRadius: 0 },
+                { label: '감염됨', borderColor: '#dc3545', data: [], fill: false, pointRadius: 0 },
+                { label: '회복됨', borderColor: '#007bff', data: [], fill: false, pointRadius: 0 }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                x: { title: { display: true, text: '시간 (초)' } },
+                y: { title: { display: true, text: '인원 수' }, min: 0 }
+            }
+        }
+    });
+
+    // 슬라이더 값 연동 표시
+    const inputs = ['infProb', 'recProb', 'vacRate'];
+    inputs.forEach(id => {
+        const input = document.getElementById(id);
+        const valSpan = document.getElementById(id + 'Val');
+        input.addEventListener('input', () => { valSpan.textContent = input.value; });
+    });
+
+    // --- Person 클래스 (개체 정의) ---
+    class Person {
+        constructor(id, status, isVaccinated) {
+            this.id = id;
+            this.radius = 5;
+            // 겹치지 않는 랜덤 위치 초기 배치
+            let overlapping = true;
+            while(overlapping) {
+                this.x = Math.random() * (canvas.width - this.radius * 2) + this.radius;
+                this.y = Math.random() * (canvas.height - this.radius * 2) + this.radius;
+                overlapping = false;
+                for(let p of persons) {
+                    let dist = Math.hypot(this.x - p.x, this.y - p.y);
+                    if(dist < this.radius * 2 + 2) { overlapping = true; break; }
+                }
+            }
+
+            this.status = status; // 'healthy', 'infected', 'recovered'
+            this.isVaccinated = isVaccinated;
+            
+            // 이동 방향 각도 정하기
+            let angle = Math.random() * Math.PI * 2;
+            this.vx = Math.cos(angle);
+            this.vy = Math.sin(angle);
+            
+            this.infectedTime = status === 'infected' ? 0 : null;
+            this.recoveredTime = null;
+            this.historyLogs = [`생성됨 (상태: ${status}, 백신:${isVaccinated})`];
+            if(status === 'infected') this.historyLogs.push("0.0초에 최초 감염자로 설정됨");
+        }
+
+        update(speedMultiplier, distanceSocialOn, baseSpeed) {
+            let speed = baseSpeed;
+            if (distanceSocialOn) speed *= 0.5; // 거리두기 시 속도 감소 효과
+
+            this.x += this.vx * speed * speedMultiplier;
+            this.y += this.vy * speed * speedMultiplier;
+
+            // 벽 충돌 및 반사 처리
+            if (this.x - this.radius < 0) { this.x = this.radius; this.vx *= -1; }
+            if (this.x + this.radius > canvas.width) { this.x = canvas.width - this.radius; this.vx *= -1; }
+            if (this.y - this.radius < 0) { this.y = this.radius; this.vy *= -1; }
+            if (this.y + this.radius > canvas.height) { this.y = canvas.height - this.radius; this.vy *= -1; }
+        }
+
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            
+            // 상태별 색상 맵핑
+            if (this.status === 'infected') ctx.fillStyle = '#dc3545';
+            else if (this.status === 'recovered') ctx.fillStyle = '#007bff';
+            else if (this.isVaccinated) ctx.fillStyle = '#ffc107'; // 백신 접종자 노란색
+            else ctx.fillStyle = '#28a745';
+
+            ctx.fill();
+            
+            // 선택된 개체 하이라이트 표시
+            if (selectedPerson === this) {
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            ctx.closePath();
+        }
+    }
+
+    // --- 시뮬레이션 제어 로직 ---
+    function initSimulation() {
+        persons = [];
+        simTime = 0;
+        historyData = [];
+        selectedPerson = null;
+        document.getElementById('clickDetail').innerText = "원을 클릭하면 정보가 여기에 표시됩니다.";
+
+        const totalPop = parseInt(document.getElementById('totalPop').value) || 100;
+        const initInfected = parseInt(document.getElementById('initInfected').value) || 1;
+        const vacRate = parseInt(document.getElementById('vacRate').value) || 0;
+
+        // 백신 접종 대상 명수 설정
+        let vacCount = Math.floor(totalPop * (vacRate / 100));
+
+        for (let i = 0; i < totalPop; i++) {
+            let status = (i < initInfected) ? 'infected' : 'healthy';
+            let isVac = false;
+            if (status === 'healthy' && vacCount > 0) {
+                isVac = true;
+                vacCount--;
+            }
+            persons.push(new Person(i + 1, status, isVac));
+        }
+
+        updateStats();
+        resetChart();
+    }
+
+    function updateSimulation() {
+        if (!isRunning) return;
+
+        const speedMultiplier = parseFloat(document.getElementById('simSpeed').value) || 1;
+        const infProb = parseFloat(document.getElementById('infProb').value) / 100;
+        const recProb = parseFloat(document.getElementById('recProb').value) / 100;
+        const infRadius = parseFloat(document.getElementById('infRadius').value);
+        const baseSpeed = parseFloat(document.getElementById('moveSpeed').value);
+        const maskOn = document.getElementById('maskOn').checked;
+        const distancingOn = document.getElementById('distancingOn').checked;
+        const lossImmunity = document.getElementById('lossImmunity').checked;
+
+        // 프레임 주기(약 1/60초)당 실제 흐른 시뮬레이션 시간 누적 계산
+        const dt = (1 / 60) * speedMultiplier;
+        simTime += dt;
+
+        // 1. 개체 위치 이동 및 업데이트
+        persons.forEach(p => p.update(speedMultiplier, distancingOn, baseSpeed));
+
+        // 2. 감염 전파 연산 (확률적 사건 발생)
+        for (let i = 0; i < persons.length; i++) {
+            if (persons[i].status !== 'infected') continue;
+            
+            for (let j = 0; j < persons.length; j++) {
+                if (persons[j].status !== 'healthy') continue;
+
+                let dist = Math.hypot(persons[i].x - persons[j].x, persons[i].y - persons[j].y);
+                
+                // 감염 반경 체크
+                if (dist <= infRadius) {
+                    // 기본 변수 기반 감염 확률 보정
+                    let finalProb = infProb;
+                    if (persons[j].isVaccinated) finalProb = 0.05; // 백신의 높은 방어 효과 적용
+                    if (maskOn) finalProb *= 0.5;                  // 마스크 착용시 확률 절반 감소
+
+                    // [수학 개념] 난수 생성을 통한 확률적 감염 결정
+                    if (Math.random() <= finalProb) {
+                        persons[j].status = 'infected';
+                        persons[j].infectedTime = simTime;
+                        persons[j].historyLogs.push(`${simTime.toFixed(1)}초에 감염됨 (전파자 ID: ${persons[i].id})`);
+                    }
+                }
+            }
+        }
+
+        // 3. 회복 처리 연산 (매 초단위 확률 시도 시뮬레이션)
+        persons.forEach(p => {
+            if (p.status === 'infected') {
+                // 감염 후 3초 이상 경과 시 매 프레임 확률적으로 회복 시도
+                if (simTime - p.infectedTime >= 3.0) {
+                    if (Math.random() <= (recProb * dt)) {
+                        p.status = 'recovered';
+                        p.recoveredTime = simTime;
+                        p.historyLogs.push(`${simTime.toFixed(1)}초에 회복되어 면역 획득`);
+                    }
+                }
+            } else if (p.status === 'recovered' && lossImmunity) {
+                // 면역 유실 옵션 활성화 시 매 순간 1%의 확률로 다시 감염 가능 상태 전환
+                if (Math.random() <= (0.02 * dt)) {
+                    p.status = 'healthy';
+                    p.historyLogs.push(`${simTime.toFixed(1)}초에 면역을 상실하여 다시 건강한 상태가 됨`);
+                }
+            }
+        });
+
+        // 데이터 기록 및 통계 업데이트 (정수 초 단위마다 그래프에 기록)
+        if (Math.floor(simTime * 10) % 2 === 0) { 
+            recordHistory();
+        }
+
+        // 렌더링
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        persons.forEach(p => p.draw());
+
+        updateStats();
+        
+        // 클릭 정보 실시간 업데이트
+        if (selectedPerson) showDetail(selectedPerson);
+
+        // 감염자가 0명이면 자동 종료
+        if (persons.filter(p => p.status === 'infected').length === 0) {
+            stopSimulation();
+        } else {
+            animationId = requestAnimationFrame(updateSimulation);
+        }
+    }
+
+    // --- 통계 및 시각화 유틸리티 ---
+    function updateStats() {
+        const total = persons.length;
+        const healthy = persons.filter(p => p.status === 'healthy').length;
+        const infected = persons.filter(p => p.status === 'infected').length;
+        const recovered = persons.filter(p => p.status === 'recovered').length;
+        const vac = persons.filter(p => p.isVaccinated).length;
+
+        document.getElementById('statTime').textContent = simTime.toFixed(1) + 's';
+        document.getElementById('statHealthy').textContent = healthy;
+        document.getElementById('statInfected').textContent = infected;
+        document.getElementById('statRecovered').textContent = recovered;
+        document.getElementById('statVaccinated').textContent = vac;
+
+        let currRate = (infected / total) * 100;
+        let totalRate = ((total - healthy) / total) * 100;
+
+        document.getElementById('statCurrRate').textContent = currRate.toFixed(1) + '%';
+        document.getElementById('statTotalRate').textContent = totalRate.toFixed(1) + '%';
+    }
+
+    function recordHistory() {
+        const timeKey = simTime.toFixed(1);
+        // 중복 방지
+        if (historyData.some(d => d.time === timeKey)) return;
+
+        const healthy = persons.filter(p => p.status === 'healthy').length;
+        const infected = persons.filter(p => p.status === 'infected').length;
+        const recovered = persons.filter(p => p.status === 'recovered').length;
+
+        historyData.push({ time: timeKey, healthy, infected, recovered });
+
+        simChart.data.labels.push(timeKey);
+        simChart.data.datasets[0].data.push(healthy);
+        simChart.data.datasets[1].data.push(infected);
+        simChart.data.datasets[2].data.push(recovered);
+        simChart.update('none'); // 성능 최적화를 위해 애니메이션 없이 업데이트
+    }
+
+    function resetChart() {
+        simChart.data.labels = [];
+        simChart.data.datasets.forEach(dataset => dataset.data = []);
+        simChart.update();
+    }
+
+    // 개체 클릭 감지 이벤트
+    canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        let found = null;
+        for (let p of persons) {
+            if (Math.hypot(p.x - mouseX, p.y - mouseY) <= p.radius + 3) {
+                found = p;
+                break;
+            }
+        }
+
+        if (found) {
+            selectedPerson = found;
+            showDetail(found);
+            // 즉시 다시 그리기 (테두리 표시용)
+            if(!isRunning) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                persons.forEach(p => p.draw());
+            }
+        }
+    });
+
+    function showDetail(p) {
+        const detailDiv = document.getElementById('clickDetail');
+        let statusKorean = p.status === 'healthy' ? '건강함' : (p.status === 'infected' ? '감염됨' : '회복됨');
+        detailDiv.innerHTML = `
+            <strong>개체 번호:</strong> ID ${p.id}<br>
+            <strong>현재 상태:</strong> ${statusKorean}<br>
+            <strong>백신 접종 여부:</strong> ${p.isVaccinated ? '접종 완료' : '미접종'}<br>
+            <strong>이동 궤적 정보:</strong> (${p.x.toFixed(1)}, ${p.y.toFixed(1)})<br>
+            <strong>타임라인 히스토리:</strong><br>
+            <span style="font-size:0.8rem; color:#666;">- ${p.historyLogs.join('<br>- ')}</span>
+        `;
+    }
+
+    // --- 대량 반복 실험 (큰 수의 법칙 구현) ---
+    document.getElementById('btnSim100').addEventListener('click', () => {
+        alert("현재 설정된 조건으로 화면 애니메이션 없이 100회의 가상 실험을 고속으로 진행합니다. 잠시만 기다려주세요.");
+        
+        const totalPop = parseInt(document.getElementById('totalPop').value) || 100;
+        const initInfected = parseInt(document.getElementById('initInfected').value) || 1;
+        const infProb = parseFloat(document.getElementById('infProb').value) / 100;
+        const recProb = parseFloat(document.getElementById('recProb').value) / 100;
+        const infRadius = parseFloat(document.getElementById('infRadius').value);
+        const baseSpeed = parseFloat(document.getElementById('moveSpeed').value);
+        const maskOn = document.getElementById('maskOn').checked;
+        const distancingOn = document.getElementById('distancingOn').checked;
+        const vacRate = parseInt(document.getElementById('vacRate').value) || 0;
+
+        let maxInfectedList = [];
+        let endTimes = [];
+        let finalAttackRates = [];
+
+        // 100회 시뮬레이션 루프 실행
+        for (let run = 0; run < 100; run++) {
+            let localPersons = [];
+            let vacCount = Math.floor(totalPop * (vacRate / 100));
+
+            // 객체 배치 생성
+            for (let i = 0; i < totalPop; i++) {
+                let status = (i < initInfected) ? 'infected' : 'healthy';
+                let isVac = (status === 'healthy' && vacCount > 0);
+                if (isVac) vacCount--;
+
+                let angle = Math.random() * Math.PI * 2;
+                localPersons.push({
+                    status: status,
+                    isVaccinated: isVac,
+                    x: Math.random() * 490 + 5,
+                    y: Math.random() * 490 + 5,
+                    vx: Math.cos(angle),
+                    vy: Math.sin(angle),
+                    infectedTime: status === 'infected' ? 0 : null
+                });
+            }
+
+            let t = 0;
+            let peakInfected = initInfected;
+            const dt = 0.1; // 고속 연산을 위한 시간 단위 가중
+
+            // 단일 실험 루프 시작 (감염자 0명 도달 혹은 150초 제한까지 실행)
+            while (t < 150) {
+                let currentInfected = 0;
+                let currentHealthy = 0;
+
+                // 위치 업데이트
+                let speed = baseSpeed;
+                if (distancingOn) speed *= 0.5;
+                
+                localPersons.forEach(p => {
+                    p.x += p.vx * speed * dt * 10;
+                    p.y += p.vy * speed * dt * 10;
+                    if (p.x < 5 || p.x > 495) p.vx *= -1;
+                    if (p.y < 5 || p.y > 495) p.vy *= -1;
+                    
+                    if (p.status === 'infected') currentInfected++;
+                    if (p.status === 'healthy') currentHealthy++;
+                });
+
+                if (currentInfected > peakInfected) peakInfected = currentInfected;
+                if (currentInfected === 0) break; // 감염 종료
+
+                // 전파 매트릭스 계산
+                for (let i = 0; i < localPersons.length; i++) {
+                    if (localPersons[i].status !== 'infected') continue;
+                    for (let j = 0; j < localPersons.length; j++) {
+                        if (localPersons[j].status !== 'healthy') continue;
+
+                        let d = Math.hypot(localPersons[i].x - localPersons[j].x, localPersons[i].y - localPersons[j].y);
+                        if (d <= infRadius) {
+                            let pChance = infProb;
+                            if (localPersons[j].isVaccinated) pChance = 0.05;
+                            if (maskOn) pChance *= 0.5;
+
+                            if (Math.random() <= pChance * 0.5) { // 스케일 보정 확률 사건
+                                localPersons[j].status = 'infected';
+                                localPersons[j].infectedTime = t;
+                            }
+                        }
+                    }
+                }
+
+                // 회복 매트릭스 계산
+                localPersons.forEach(p => {
+                    if (p.status === 'infected' && (t - p.infectedTime >= 3.0)) {
+                        if (Math.random() <= (recProb * dt)) {
+                            p.status = 'recovered';
+                        }
+                    }
+                });
+
+                t += dt;
+            }
+
+            let finalHealthy = localPersons.filter(p => p.status === 'healthy').length;
+            maxInfectedList.push(peakInfected);
+            endTimes.push(t);
+            finalAttackRates.push(((totalPop - finalHealthy) / totalPop) * 100);
+        }
+
+        // 통계 연산 (평균 수렴값 도출)
+        const avgMaxInfected = maxInfectedList.reduce((a, b) => a + b, 0) / 100;
+        const avgEndTime = endTimes.reduce((a, b) => a + b, 0) / 100;
+        const avgAttackRate = finalAttackRates.reduce((a, b) => a + b, 0) / 100;
+
+        document.getElementById('macroStats').innerHTML = `
+            <strong>시행 횟수:</strong> 100회 독립시행<br>
+            <strong>평균 피크 감염자:</strong> ${avgMaxInfected.toFixed(1)}명<br>
+            <strong>평균 감염 종식시간:</strong> ${avgEndTime.toFixed(1)}초<br>
+            <strong>평균 최종 누적감염률:</strong> ${avgAttackRate.toFixed(1)}%<br>
+            <span style="color:#6f42c1; font-weight:bold;">💡 확률적 오차가 반복 시행을 통해 일정한 수학적 기댓값으로 수렴하는 '큰 수의 법칙'을 나타냅니다.</span>
+        `;
+    });
+
+    // --- CSV 내보내기 다운로드 기능 ---
+    document.getElementById('btnCSV').addEventListener('click', () => {
+        if(historyData.length === 0) {
+            alert("저장할 시뮬레이션 데이터 데이터가 존재하지 않습니다.");
+            return;
+        }
+        let csvContent = "data:text/csv;charset=utf-8,Time(s),Healthy,Infected,Recovered\n";
+        historyData.forEach(row => {
+            csvContent += `${row.time},${row.healthy},${row.infected},${row.recovered}\n`;
+        });
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `epidemic_simulation_data_${Date.now()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    });
+
+    // --- 이벤트 리스너 정의 ---
+    function startSimulation() {
+        if (!isRunning) {
+            isRunning = true;
+            document.getElementById('btnStart').disabled = true;
+            document.getElementById('btnPause').disabled = false;
+            updateSimulation();
+        }
+    }
+
+    function stopSimulation() {
+        isRunning = false;
+        document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnPause').disabled = true;
+        if(animationId) cancelAnimationFrame(animationId);
+    }
+
+    document.getElementById('btnStart').addEventListener('click', startSimulation);
+    document.getElementById('btnPause').addEventListener('click', stopSimulation);
+    document.getElementById('btnReset').addEventListener('click', () => {
+        stopSimulation();
+        initSimulation();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        persons.forEach(p => p.draw());
+    });
+
+    // 어플리케이션 첫 로드 시 구동 초기화
+    initSimulation();
+    persons.forEach(p => p.draw());
+</script>
+</body>
+</html>
